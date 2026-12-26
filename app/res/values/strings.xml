@@ -43,4 +43,28 @@
     <string name="download_started">开始下载：%1$s</string>
     <string name="download_saved">已保存到 %1$s</string>
     <string name="download_failed">保存失败：%1$s</string>
+
+    <!-- 通知与后台保活（v1.1） -->
+    <string name="settings_section_events">通知与后台</string>
+    <string name="settings_notifications">事件通知</string>
+    <string name="settings_notifications_summary">电脑端请求审批、任务完成或失败时推送系统通知</string>
+    <string name="settings_notify_approval">审批与提问提醒</string>
+    <string name="settings_notify_completed">任务完成通知</string>
+    <string name="settings_notify_failed">任务失败通知</string>
+    <string name="settings_keep_alive">后台保活</string>
+    <string name="settings_keep_alive_summary">切到后台后保持连接以接收通知，会增加一些耗电；关闭后与旧版行为一致</string>
+    <string name="settings_battery">电池优化白名单</string>
+    <string name="settings_battery_on">已允许后台运行</string>
+    <string name="settings_battery_off">未加入白名单，点此允许（部分机型收不到通知时需要）</string>
+    <string name="notify_channel_approvals">审批与提问</string>
+    <string name="notify_channel_failures">任务失败</string>
+    <string name="notify_channel_completed">任务完成</string>
+    <string name="notify_channel_status">后台保活</string>
+    <string name="notify_title_permission">%1$s 请求批准</string>
+    <string name="notify_title_elicitation">%1$s 需要你的输入</string>
+    <string name="notify_title_completed">%1$s 已完成</string>
+    <string name="notify_title_error">%1$s 出错了</string>
+    <string name="notify_title_generic">ZCode 任务</string>
+    <string name="keepalive_notification_title">ZCode 远程后台运行中</string>
+    <string name="keepalive_notification_text">保持连接，及时接收审批与任务通知</string>
 </resources>

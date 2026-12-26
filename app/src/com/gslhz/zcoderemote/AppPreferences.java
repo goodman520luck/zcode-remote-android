@@ -13,6 +13,12 @@ final class AppPreferences {
     private static final String KEY_ONBOARDED = "onboarded";
     private static final String KEY_RELOAD_REQUESTED = "reload_requested";
     private static final String KEY_CLEAR_CACHE_REQUESTED = "clear_cache_requested";
+    private static final String KEY_NOTIFICATIONS_ENABLED = "notifications_enabled";
+    private static final String KEY_NOTIFY_APPROVAL = "notify_approval";
+    private static final String KEY_NOTIFY_COMPLETED = "notify_completed";
+    private static final String KEY_NOTIFY_FAILED = "notify_failed";
+    private static final String KEY_KEEP_ALIVE_ENABLED = "keep_alive_enabled";
+    private static final String KEY_PERMISSION_ASKED = "notification_permission_asked";
 
     private static final Pattern SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:");
 
@@ -71,6 +77,62 @@ final class AppPreferences {
         }
         prefs.edit().putBoolean(key, false).apply();
         return true;
+    }
+
+    // ----- 通知与保活 -----
+
+    boolean notificationsEnabled() {
+        return prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true);
+    }
+
+    void setNotificationsEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, enabled).apply();
+    }
+
+    /** 审批与提问提醒，默认开（这是远控最需要及时知道的事）。 */
+    boolean notifyApproval() {
+        return prefs.getBoolean(KEY_NOTIFY_APPROVAL, true);
+    }
+
+    void setNotifyApproval(boolean enabled) {
+        prefs.edit().putBoolean(KEY_NOTIFY_APPROVAL, enabled).apply();
+    }
+
+    /** 完成通知默认关：长任务多的话会很吵。 */
+    boolean notifyCompleted() {
+        return prefs.getBoolean(KEY_NOTIFY_COMPLETED, false);
+    }
+
+    void setNotifyCompleted(boolean enabled) {
+        prefs.edit().putBoolean(KEY_NOTIFY_COMPLETED, enabled).apply();
+    }
+
+    boolean notifyFailed() {
+        return prefs.getBoolean(KEY_NOTIFY_FAILED, false);
+    }
+
+    void setNotifyFailed(boolean enabled) {
+        prefs.edit().putBoolean(KEY_NOTIFY_FAILED, enabled).apply();
+    }
+
+    /**
+     * 后台保活：开启时切后台不暂停页面（WebSocket 继续收事件）+ 前台服务护住进程。
+     * 关闭则回到 v1.0 行为（省电，但后台收不到通知）。
+     */
+    boolean keepAliveEnabled() {
+        return prefs.getBoolean(KEY_KEEP_ALIVE_ENABLED, true);
+    }
+
+    void setKeepAliveEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_KEEP_ALIVE_ENABLED, enabled).apply();
+    }
+
+    boolean notificationPermissionAsked() {
+        return prefs.getBoolean(KEY_PERMISSION_ASKED, false);
+    }
+
+    void setNotificationPermissionAsked() {
+        prefs.edit().putBoolean(KEY_PERMISSION_ASKED, true).apply();
     }
 
     /**

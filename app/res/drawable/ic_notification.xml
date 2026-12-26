@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 通知栏小图标：状态栏要求纯白单色 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6,7 L11,12 L6,17 L7.5,18.5 L14,12 L7.5,5.5 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M13,15.5 L19,15.5 L19,17.5 L13,17.5 Z" />
+</vector>

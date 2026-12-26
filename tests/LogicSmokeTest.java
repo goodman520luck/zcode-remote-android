@@ -1,4 +1,10 @@
+package com.gslhz.zcoderemote;
+
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
 
 /**
  * 纯逻辑冒烟测试：不依赖 Android 运行时，直接在电脑的 JVM 上跑。
@@ -55,6 +61,74 @@ public class LogicSmokeTest {
         eq("useragent", "Mozilla/5.0 (Linux; Android 13; Pixel 7 Build/TQ3A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
                 userAgent.invoke(null, "Mozilla/5.0 (Linux; Android 13; Pixel 7 Build/TQ3A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 Mobile Safari/537.36"));
 
+        // ===== 事件解析器（v1.1）：全状态迁移 =====
+        List<String> events = new ArrayList<>();
+        EventParser parser = new EventParser(event -> events.add(event.type.name() + ":" + event.taskId + ":" + event.title));
+
+        // 审批出现（带任务名）
+        parser.feed("{\"sessionId\":\"s1\",\"title\":\"修复登录\",\"phase\":\"running\",\"pendingInteractionSummary\":{\"permissionCount\":1,\"userInputCount\":0}}");
+        checkSeq("parser approval appears", events, "PERMISSION_REQUEST:s1:修复登录");
+        // 同状态重放（重连快照）不重报
+        parser.feed("{\"sessionId\":\"s1\",\"pendingInteractionSummary\":{\"permissionCount\":1,\"userInputCount\":0}}");
+        checkSeq("parser replay no dup", events, "PERMISSION_REQUEST:s1:修复登录");
+        // 批准后 1→0 撤回
+        parser.feed("{\"sessionId\":\"s1\",\"pendingInteractionSummary\":{\"permissionCount\":0,\"userInputCount\":0}}");
+        checkSeq("parser resolved on 1to0", events, "RESOLVED:s1:修复登录");
+
+        // 显式事件帧 + interactionId 去重
+        parser.feed("{\"event\":\"permission_request\",\"taskId\":\"t9\",\"interactionId\":\"i1\",\"title\":\"Bash\",\"description\":\"rm -rf build\"}");
+        parser.feed("{\"event\":\"permission_request\",\"taskId\":\"t9\",\"interactionId\":\"i1\",\"title\":\"Bash\"}");
+        checkSeq("parser explicit dedup", events, "PERMISSION_REQUEST:t9:Bash");
+        parser.feed("{\"event\":\"permission_resolved\",\"interactionId\":\"i1\"}");
+        checkSeq("parser explicit resolved", events, "RESOLVED:t9:");
+
+        // 显式完成帧：没见过 running 就不采信（挡历史快照）
+        parser.feed("{\"event\":\"completed\",\"taskId\":\"tx\"}");
+        checkSeq("parser completed needs running", events, "RESOLVED:t9:");
+        // 差分：running → completedSuccess 恰好一次
+        parser.feed("{\"sessionId\":\"s2\",\"phase\":\"running\"}");
+        parser.feed("{\"sessionId\":\"s2\",\"phase\":\"completedSuccess\"}");
+        checkSeq("parser completed once", events, "COMPLETED:s2:");
+        parser.feed("{\"sessionId\":\"s2\",\"phase\":\"completedSuccess\"}");
+        checkSeq("parser completed no dup", events, "COMPLETED:s2:");
+        // 失败
+        parser.feed("{\"sessionId\":\"s3\",\"phase\":\"running\"}");
+        parser.feed("{\"sessionId\":\"s3\",\"phase\":\"error\"}");
+        checkSeq("parser error", events, "ERROR:s3:");
+        // 首见即终态 = 历史任务，不补发
+        parser.feed("{\"sessionId\":\"s7\",\"phase\":\"completedSuccess\"}");
+        checkSeq("parser cold terminal ignored", events, "ERROR:s3:");
+
+        // rpc-frame 信封：内层 base64 解出再解析
+        String inner = "{\"sessionId\":\"s4\",\"pendingInteractionSummary\":{\"permissionCount\":2}}";
+        String b64 = Base64.getEncoder().encodeToString(inner.getBytes(StandardCharsets.UTF_8));
+        parser.feed("{\"type\":\"data\",\"payload\":{\"zcode_type\":\"rpc-frame\",\"dataBase64\":\"" + b64 + "\"}}");
+        checkSeq("parser rpc-frame inner", events, "PERMISSION_REQUEST:s4:");
+
+        // 分片重组：两片拼回再解析（生产接线上 reassembler 在 parser 之前）
+        FrameReassembler reassembler = new FrameReassembler();
+        String inner2 = "{\"sessionId\":\"s5\",\"pendingInteractionSummary\":{\"permissionCount\":1}}";
+        String whole = Base64.getEncoder().encodeToString(inner2.getBytes(StandardCharsets.UTF_8));
+        String part1 = whole.substring(0, whole.length() / 2);
+        String part2 = whole.substring(whole.length() / 2);
+        String f1 = reassembler.feed("{\"type\":\"data\",\"payload\":{\"zcode_type\":\"rpc-frame\",\"kind\":\"fragment\",\"logicalFrameId\":\"f1\",\"fragmentIndex\":0,\"fragmentCount\":2,\"dataBase64\":\"" + part1 + "\"}}");
+        check("reassembler holds partial", f1 == null, String.valueOf(f1));
+        String f2 = reassembler.feed("{\"type\":\"data\",\"payload\":{\"zcode_type\":\"rpc-frame\",\"kind\":\"fragment\",\"logicalFrameId\":\"f1\",\"fragmentIndex\":1,\"fragmentCount\":2,\"dataBase64\":\"" + part2 + "\"}}");
+        check("reassembler joins last part", f2 != null, "null");
+        if (f2 != null) {
+            parser.feed(f2);
+        }
+        checkSeq("parser fragments joined", events, "PERMISSION_REQUEST:s5:");
+
+        // 非 JSON 文本的正则兜底
+        parser.feed("noise \"sessionId\":\"s6\" garbage {\"pendingInteractionSummary\":{\"userInputCount\":1}} trailing");
+        checkSeq("parser heuristic scan", events, "ELICITATION_REQUEST:s6:");
+
+        // reset（换电脑）后：同状态重放 = 冷启动基线，待办仍提醒一次
+        parser.reset();
+        parser.feed("{\"sessionId\":\"s1\",\"pendingInteractionSummary\":{\"permissionCount\":1}}");
+        checkSeq("parser reset re-notifies pending", events, "PERMISSION_REQUEST:s1:");
+
         if (failures > 0) {
             System.out.println("FAILED: " + failures);
             System.exit(1);
@@ -87,6 +161,12 @@ public class LogicSmokeTest {
 
     private static void eq(String name, Object expected, Object actual) {
         check(name, expected == null ? actual == null : expected.equals(actual), "expected=" + expected + " actual=" + actual);
+    }
+
+    /** 断言事件流最后一条等于期望值（没有新事件时最后一条不变）。 */
+    private static void checkSeq(String name, List<String> events, String expectedLast) {
+        String last = events.isEmpty() ? "<none>" : events.get(events.size() - 1);
+        check(name, last.equals(expectedLast), "last=" + last);
     }
 
     private static void check(String name, boolean ok, String detail) {

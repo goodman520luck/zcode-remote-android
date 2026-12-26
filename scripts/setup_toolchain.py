@@ -67,6 +67,16 @@ PACKAGES = {
         "target": "platforms/android-35",
         "probe": "platforms/android-35/android.jar",
     },
+    # 冒烟测试用：android.jar 里的 org.json 是桩（JVM 上跑不了），测试 classpath 需要真实现。
+    # APK 本体不用它——Android 系统自带 org.json。
+    "org_json": {
+        "url": "https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar",
+        "size": None,
+        "check": "sha1-url:https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar.sha1",
+        "layout": "copy",         # 不是压缩包，原样放进 test-libs/
+        "target": "test-libs",
+        "probe": "test-libs/json-20240303.jar",
+    },
 }
 
 # 解压后要验证 Authenticode 签名的可执行文件: (相对路径, 签名者关键字)
@@ -232,6 +242,19 @@ def verify_package(name: str, spec: dict, zip_path: Path) -> str:
         if actual != value:
             raise ChecksumMismatch(f"{name}: SHA-1 不匹配（期望 {value}, 实际 {actual}）")
         return f"sha1={actual}"
+    if kind == "sha1-url":
+        expected = fetch_text(value).split()[0].strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{40}", expected):
+            raise SystemExit(f"{name}: 无法取得官方 SHA-1: {value}")
+        actual = digest_of(zip_path, "sha1")
+        if actual != expected:
+            raise ChecksumMismatch(f"{name}: SHA-1 不匹配（期望 {expected}, 实际 {actual}）")
+        return f"sha1={actual}"
+    if kind == "sha256":
+        actual = digest_of(zip_path, "sha256")
+        if actual != value:
+            raise ChecksumMismatch(f"{name}: SHA-256 不匹配（期望 {value}, 实际 {actual}）")
+        return f"sha256={actual}"
     if kind == "sha256-url":
         expected = fetch_text(value).split()[0].strip().lower()
         if not re.fullmatch(r"[0-9a-f]{64}", expected):
@@ -284,8 +307,15 @@ def install_package(name: str, spec: dict, dest: Path, downloads: Path) -> str:
             log("  删除本地文件后重新下载…")
             zip_path.unlink(missing_ok=True)
             zip_path.with_name(zip_path.name + ".part").unlink(missing_ok=True)
-    count = safe_extract(zip_path, target, spec["layout"])
-    log(f"  解压 {count} 个文件到 {target}")
+    if spec["layout"] == "copy":
+        # 单文件包（如测试用 jar）：原样放进目标目录
+        target.mkdir(parents=True, exist_ok=True)
+        dest_file = target / zip_path.name
+        shutil.copyfile(long_path(zip_path), long_path(dest_file))
+        count = 1
+    else:
+        count = safe_extract(zip_path, target, spec["layout"])
+    log(f"  解压/放置 {count} 个文件到 {target}")
     mark_done(dest, name)
     return note
 

@@ -63,6 +63,10 @@ public class MainActivity extends Activity implements BlobBridge.Host {
     private FrameLayout root;
     private WebView webView;
     private BlobBridge blobBridge;
+    private NotifyHelper notifyHelper;
+    private EventParser eventParser;
+    private EventBridge eventBridge;
+    private String activeConnectUrl;
     private View errorView;
     private TextView errorDetail;
     private boolean mainFrameFailed;
@@ -74,6 +78,7 @@ public class MainActivity extends Activity implements BlobBridge.Host {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = AppPreferences.get(this);
+        notifyHelper = new NotifyHelper(this);
 
         root = new FrameLayout(this);
         setContentView(root);
@@ -94,6 +99,13 @@ public class MainActivity extends Activity implements BlobBridge.Host {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        notifyHelper.setAppForeground(true);
+        // 前台时顺手把保活服务校准到设置状态（开着则补启，关了则停掉）
+        if (prefs.keepAliveEnabled()) {
+            KeepAliveService.start(this);
+        } else {
+            KeepAliveService.stop(this);
+        }
         if (webView == null) {
             return;
         }
@@ -110,12 +122,18 @@ public class MainActivity extends Activity implements BlobBridge.Host {
         if (needLoad) {
             loadHome();
         }
+        if (prefs.notificationsEnabled()) {
+            NotifyHelper.ensurePermission(this);
+        }
     }
 
     @Override
     protected void onPause() {
         resumed = false;
-        if (webView != null) {
+        notifyHelper.setAppForeground(false);
+        // 保活开启时页面在后台保持活跃（WebSocket 继续收审批/完成事件并推通知）；
+        // 关闭保活则暂停页面省电，行为与 v1.0 一致
+        if (webView != null && !prefs.keepAliveEnabled()) {
             webView.onPause();
         }
         // 尽快把 Cookie 落盘，进程被杀时不丢登录态
@@ -126,6 +144,9 @@ public class MainActivity extends Activity implements BlobBridge.Host {
     @Override
     protected void onDestroy() {
         mainHandler.removeCallbacksAndMessages(null);
+        if (eventBridge != null) {
+            eventBridge.stop();
+        }
         for (WebView popup : popups) {
             destroyQuietly(popup);
         }
@@ -168,6 +189,18 @@ public class MainActivity extends Activity implements BlobBridge.Host {
             DownloadSaver.enqueue(this, url, userAgent, contentDisposition, mimeType);
         });
         webView.addJavascriptInterface(blobBridge = new BlobBridge(this, this), "ZCodeNative");
+        // 事件镜像桥：解析器跨页面重建保留差分状态，桥本身随 WebView 重建
+        if (eventParser == null) {
+            eventParser = new EventParser(notifyHelper);
+        } else {
+            eventParser.reset();
+        }
+        if (eventBridge != null) {
+            eventBridge.stop();
+        }
+        eventBridge = new EventBridge(eventParser);
+        eventBridge.start();
+        webView.addJavascriptInterface(eventBridge, "ZCodeEvents");
 
         // 垫在失败提示层下面
         root.addView(webView, 0, new FrameLayout.LayoutParams(
@@ -178,7 +211,22 @@ public class MainActivity extends Activity implements BlobBridge.Host {
         hideError();
         mainFrameFailed = false;
         homeLoaded = true;
-        webView.loadUrl(prefs.getConnectUrl());
+        String url = prefs.getConnectUrl();
+        if (!url.equals(activeConnectUrl)) {
+            // 换电脑：清差分基线，通知的设备键也跟着换
+            activeConnectUrl = url;
+            eventParser.reset();
+            notifyHelper.setDeviceKey(url);
+        }
+        webView.loadUrl(url);
+    }
+
+    /** 向受信页面注入下载桥与事件镜像；脚本自带幂等标记，onPageStarted/onPageFinished 双点注入无害。 */
+    private void injectPageScripts(WebView view) {
+        // token 只注入主框架，跨域 iframe 读不到；桥只认最新 token
+        String token = blobBridge.newToken();
+        view.evaluateJavascript("window.__zcodeBridgeToken=" + BridgeJs.quote(token) + ";\n"
+                + BridgeJs.BLOB_SAVER + "\n" + EventMirrorJs.MIRROR, null);
     }
 
     /** 渲染进程没了之后旧 WebView 不能再用：销毁、重建；何时重新加载由调用方决定。 */
@@ -269,6 +317,10 @@ public class MainActivity extends Activity implements BlobBridge.Host {
         @Override
         public void onPageStarted(WebView view, String url, Bitmap favicon) {
             mainFrameFailed = false;
+            // 尽早注入：页面自己的 WebSocket 可能马上建连。脚本幂等，重复注入无害
+            if (isTrustedPage(url)) {
+                injectPageScripts(view);
+            }
         }
 
         @Override
@@ -301,9 +353,7 @@ public class MainActivity extends Activity implements BlobBridge.Host {
             }
             hideError();
             if (isTrustedPage(url)) {
-                // token 只注入主框架，跨域 iframe 读不到；桥只认最新 token
-                String token = blobBridge.newToken();
-                view.evaluateJavascript("window.__zcodeBridgeToken=" + BridgeJs.quote(token) + ";\n" + BridgeJs.BLOB_SAVER, null);
+                injectPageScripts(view);
             }
         }
 

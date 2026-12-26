@@ -6,6 +6,12 @@
 
     <!-- 只需要联网：选文件走系统选择器，下载走系统下载管理器，都不需要存储权限 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 事件通知（v1.1）：审批/完成/失败推送与后台保活 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <uses-sdk
         android:minSdkVersion="26"
@@ -43,5 +49,16 @@
             android:exported="true"
             android:label="@string/settings_title"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- 后台保活：让 WebView 在后台继续收审批/完成事件（specialUse 见 KeepAliveService 注释） -->
+        <service
+            android:name=".KeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="true">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="webview_session_observer" />
+        </service>
     </application>
 </manifest>

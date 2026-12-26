@@ -26,8 +26,12 @@ def main() -> int:
         raise SystemExit("缺少 build/classes，先运行: python -I scripts/build.py")
     tools = load_toolchain(DEFAULT_TOOLCHAIN)
     TEST_CLASSES.mkdir(parents=True, exist_ok=True)
+    # EventParser 的 JVM 测试需要真实现 org.json（android.jar 里是桩），且必须排在 android.jar 之前
+    json_jar = DEFAULT_TOOLCHAIN / "test-libs" / "json-20240303.jar"
+    if not json_jar.exists():
+        raise SystemExit("缺少测试用 org.json jar，先运行: python -I scripts/setup_toolchain.py")
     separator = ";" if os.name == "nt" else ":"
-    classpath = separator.join(str(path) for path in (TEST_CLASSES, CLASSES, tools["android_jar"]))
+    classpath = separator.join(str(path) for path in (TEST_CLASSES, CLASSES, json_jar, tools["android_jar"]))
 
     compiled = subprocess.run(
         [str(tools["javac"]), *JAVAC_FLAGS, "-encoding", "UTF-8", "-cp", classpath, "-d", str(TEST_CLASSES),
@@ -39,7 +43,7 @@ def main() -> int:
         return compiled.returncode
 
     ran = subprocess.run(
-        [str(tools["java"]), *JAVA_FLAGS, "-cp", classpath, "LogicSmokeTest"],
+        [str(tools["java"]), *JAVA_FLAGS, "-cp", classpath, "com.gslhz.zcoderemote.LogicSmokeTest"],
         capture_output=False,
     )
     return ran.returncode

@@ -10,6 +10,8 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -21,8 +23,11 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import java.util.function.Consumer;
 
 /** 连接设置：改电脑链接、清登录态、转到浏览器。首次启动时兼作引导页。 */
 public class SettingsActivity extends Activity {
@@ -31,6 +36,7 @@ public class SettingsActivity extends Activity {
 
     private AppPreferences prefs;
     private EditText urlInput;
+    private TextView batteryStatus;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -61,6 +67,35 @@ public class SettingsActivity extends Activity {
         column.addView(button(R.string.action_open_browser, false, view -> openUrl(urlInput.getText().toString())), gap(8));
         column.addView(button(R.string.action_clear_data, false, view -> confirmClearData()), gap(32));
 
+        column.addView(text(R.string.settings_section_events, 16, R.color.text_primary), gap(12));
+        column.addView(switchRow(getString(R.string.settings_notifications), getString(R.string.settings_notifications_summary),
+                prefs.notificationsEnabled(), checked -> {
+                    prefs.setNotificationsEnabled(checked);
+                    if (checked) {
+                        NotifyHelper.ensurePermission(this);
+                    }
+                }), gap(4));
+        column.addView(switchRow(getString(R.string.settings_notify_approval), "",
+                prefs.notifyApproval(), checked -> prefs.setNotifyApproval(checked)), gap(4));
+        column.addView(switchRow(getString(R.string.settings_notify_completed), "",
+                prefs.notifyCompleted(), checked -> prefs.setNotifyCompleted(checked)), gap(4));
+        column.addView(switchRow(getString(R.string.settings_notify_failed), "",
+                prefs.notifyFailed(), checked -> prefs.setNotifyFailed(checked)), gap(4));
+        column.addView(switchRow(getString(R.string.settings_keep_alive), getString(R.string.settings_keep_alive_summary),
+                prefs.keepAliveEnabled(), checked -> {
+                    prefs.setKeepAliveEnabled(checked);
+                    if (checked) {
+                        KeepAliveService.start(this);
+                    } else {
+                        KeepAliveService.stop(this);
+                    }
+                }), gap(4));
+        batteryStatus = new TextView(this);
+        batteryStatus.setTextSize(14);
+        batteryStatus.setTextColor(getColor(R.color.accent));
+        batteryStatus.setOnClickListener(view -> requestBatteryWhitelist());
+        column.addView(batteryStatus, gap(32));
+
         column.addView(text(getString(R.string.about_text, versionName()), 13, R.color.text_secondary), gap(12));
         column.addView(button(R.string.about_docs, false, view -> openUrl(DOCS_URL)), gap(0));
 
@@ -69,6 +104,12 @@ public class SettingsActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(column);
         setContentView(scroll);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshBatteryRow();
     }
 
     private void saveAndFinish() {
@@ -170,5 +211,60 @@ public class SettingsActivity extends Activity {
 
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    // ----- 通知与保活（v1.1） -----
+
+    /** 开关行：左侧标题（+可选说明），右侧 Switch。改动即时生效。 */
+    private LinearLayout switchRow(CharSequence title, CharSequence summary, boolean checked,
+                                   Consumer<Boolean> onChange) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int padding = dp(8);
+        row.setPadding(0, padding, 0, padding);
+
+        LinearLayout textColumn = new LinearLayout(this);
+        textColumn.setOrientation(LinearLayout.VERTICAL);
+        textColumn.addView(text(title, 16, R.color.text_primary));
+        if (summary != null && summary.length() > 0) {
+            textColumn.addView(text(summary, 13, R.color.text_secondary));
+        }
+        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        textParams.setMarginEnd(dp(12));
+        row.addView(textColumn, textParams);
+
+        Switch switchView = new Switch(this);
+        switchView.setChecked(checked);
+        switchView.setOnCheckedChangeListener((buttonView, isChecked) -> onChange.accept(isChecked));
+        row.addView(switchView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return row;
+    }
+
+    private void refreshBatteryRow() {
+        if (batteryStatus == null) {
+            return;
+        }
+        PowerManager powerManager = getSystemService(PowerManager.class);
+        boolean ignoring = powerManager != null && powerManager.isIgnoringBatteryOptimizations(getPackageName());
+        batteryStatus.setText(ignoring ? R.string.settings_battery_on : R.string.settings_battery_off);
+    }
+
+    private void requestBatteryWhitelist() {
+        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + getPackageName()));
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            // 部分系统禁用该入口，退回应用详情页
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (ActivityNotFoundException ignored) {
+                Toast.makeText(this, R.string.no_app_for_link, Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 }
