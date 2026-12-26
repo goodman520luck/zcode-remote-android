@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
@@ -37,6 +38,7 @@ public class SettingsActivity extends Activity {
     private AppPreferences prefs;
     private EditText urlInput;
     private TextView batteryStatus;
+    private TextView permissionStatus;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -75,6 +77,11 @@ public class SettingsActivity extends Activity {
                         NotifyHelper.ensurePermission(this);
                     }
                 }), gap(4));
+        permissionStatus = new TextView(this);
+        permissionStatus.setTextSize(13);
+        permissionStatus.setTextColor(getColor(R.color.accent));
+        permissionStatus.setOnClickListener(view -> openNotificationSettings());
+        column.addView(permissionStatus, gap(4));
         column.addView(switchRow(getString(R.string.settings_notify_approval), "",
                 prefs.notifyApproval(), checked -> prefs.setNotifyApproval(checked)), gap(4));
         column.addView(switchRow(getString(R.string.settings_notify_completed), "",
@@ -110,6 +117,7 @@ public class SettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refreshBatteryRow();
+        refreshPermissionRow();
     }
 
     private void saveAndFinish() {
@@ -250,6 +258,29 @@ public class SettingsActivity extends Activity {
         PowerManager powerManager = getSystemService(PowerManager.class);
         boolean ignoring = powerManager != null && powerManager.isIgnoringBatteryOptimizations(getPackageName());
         batteryStatus.setText(ignoring ? R.string.settings_battery_on : R.string.settings_battery_off);
+    }
+
+    /** API 33+ 显示系统通知权限状态；被拒过一次后应用内不再弹窗，这里给出手动入口。 */
+    private void refreshPermissionRow() {
+        if (permissionStatus == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT < 33) {
+            permissionStatus.setVisibility(android.view.View.GONE);
+            return;
+        }
+        permissionStatus.setVisibility(android.view.View.VISIBLE);
+        permissionStatus.setText(NotifyHelper.hasPermission(this)
+                ? R.string.settings_permission_on : R.string.settings_permission_off);
+    }
+
+    private void openNotificationSettings() {
+        Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+        intent.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException ignored) {
+        }
     }
 
     private void requestBatteryWhitelist() {

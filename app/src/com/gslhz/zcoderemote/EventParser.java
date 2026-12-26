@@ -54,6 +54,9 @@ final class EventParser {
     private static final int MAX_DEPTH = 8;
     private static final int MAX_SESSIONS = 256;
     private static final int MAX_INTERACTIONS = 256;
+    private static final int MAX_RECENT = 256;
+    /** 同一锚点同类型事件的抑制窗口：挡住"显式帧 + 差分跳变"对同一审批的双路径重复触发。 */
+    private static final long DEDUP_WINDOW_MS = 15_000L;
     private static final int SCAN_HINT_WINDOW = 1500;
 
     /** 显式事件名（含别名归一后的全集）。 */
@@ -96,6 +99,8 @@ final class EventParser {
     private final ArrayDeque<String> sessionOrder = new ArrayDeque<>();
     private final Map<String, String> interactionToTask = new HashMap<>();
     private final ArrayDeque<String> interactionOrder = new ArrayDeque<>();
+    private final Map<String, Long> recentNotified = new HashMap<>();
+    private final ArrayDeque<String> recentOrder = new ArrayDeque<>();
 
     EventParser(Listener listener) {
         this.listener = listener;
@@ -107,6 +112,8 @@ final class EventParser {
         sessionOrder.clear();
         interactionToTask.clear();
         interactionOrder.clear();
+        recentNotified.clear();
+        recentOrder.clear();
     }
 
     /** 喂入一帧镜像文本。解析失败静默返回。 */
@@ -164,13 +171,22 @@ final class EventParser {
             if (value instanceof JSONObject) {
                 walk((JSONObject) value, depth + 1);
             } else if (value instanceof JSONArray) {
-                JSONArray array = (JSONArray) value;
-                for (int i = 0; i < array.length(); i++) {
-                    Object item = array.opt(i);
-                    if (item instanceof JSONObject) {
-                        walk((JSONObject) item, depth + 1);
-                    }
-                }
+                walkArray((JSONArray) value, depth + 1);
+            }
+        }
+    }
+
+    /** 数组也递归下探（含数组套数组），快照列表类结构常是这种形态。 */
+    private void walkArray(JSONArray array, int depth) {
+        if (depth > MAX_DEPTH) {
+            return;
+        }
+        for (int i = 0; i < array.length(); i++) {
+            Object item = array.opt(i);
+            if (item instanceof JSONObject) {
+                walk((JSONObject) item, depth + 1);
+            } else if (item instanceof JSONArray) {
+                walkArray((JSONArray) item, depth + 1);
             }
         }
     }
@@ -368,11 +384,44 @@ final class EventParser {
 
     private void emit(Type type, String anchor, JSONObject obj) {
         String title = firstString(obj, "title", "taskTitle", "task_title", "toolName", "kind");
-        listener.onEvent(new Event(type, anchor, title));
+        emitChecked(new Event(type, anchor, title));
     }
 
     private void emitState(Type type, String key, SessionState state) {
-        listener.onEvent(new Event(type, key, state.title));
+        emitChecked(new Event(type, key, state.title));
+    }
+
+    /**
+     * 通知事件出口：同一锚点同类型事件在窗口期内只放行第一条，
+     * 防止"显式帧 + 差分跳变"对同一审批双路径重复弹通知。RESOLVED 事件清掉
+     * 该锚点的记录——电脑端处理后用户拒绝后 Agent 重新发起的新审批不被误吞。
+     */
+    private void emitChecked(Event event) {
+        String key = event.type.name() + "|" + event.taskId;
+        long now = System.currentTimeMillis();
+        Long last = recentNotified.get(key);
+        if (event.type != Type.RESOLVED && last != null && now - last < DEDUP_WINDOW_MS) {
+            return;
+        }
+        if (event.type == Type.RESOLVED) {
+            recentNotified.remove(Type.PERMISSION_REQUEST.name() + "|" + event.taskId);
+            recentNotified.remove(Type.ELICITATION_REQUEST.name() + "|" + event.taskId);
+            recentNotified.remove(Type.COMPLETED.name() + "|" + event.taskId);
+            recentNotified.remove(Type.ERROR.name() + "|" + event.taskId);
+            recentOrder.remove(key);
+            recentNotified.remove(key);
+            listener.onEvent(event);
+            return;
+        }
+        if (recentNotified.size() >= MAX_RECENT) {
+            String oldest = recentOrder.pollFirst();
+            if (oldest != null) {
+                recentNotified.remove(oldest);
+            }
+        }
+        recentNotified.put(key, now);
+        recentOrder.addLast(key);
+        listener.onEvent(event);
     }
 
     private static String normalizeEvent(String raw) {

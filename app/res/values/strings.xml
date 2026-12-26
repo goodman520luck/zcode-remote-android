@@ -53,6 +53,8 @@
     <string name="settings_notify_failed">任务失败通知</string>
     <string name="settings_keep_alive">后台保活</string>
     <string name="settings_keep_alive_summary">切到后台后保持连接以接收通知，会增加一些耗电；关闭后与旧版行为一致</string>
+    <string name="settings_permission_on">系统通知权限：已授予</string>
+    <string name="settings_permission_off">系统通知权限：未授予，点此去系统设置开启</string>
     <string name="settings_battery">电池优化白名单</string>
     <string name="settings_battery_on">已允许后台运行</string>
     <string name="settings_battery_off">未加入白名单，点此允许（部分机型收不到通知时需要）</string>

@@ -205,7 +205,8 @@ def main() -> int:
     run("aapt2 link", [
         tools["aapt2"], "link", "-o", BUILD / "base.apk", "-I", android_jar,
         "--manifest", APP / "AndroidManifest.xml", "-R", BUILD / "res.zip", "--java", gen_r,
-        "--auto-add-overlay", "--version-code", args.version_code, "--version-name", args.version_name,
+        "--auto-add-overlay", "--replace-version",
+        "--version-code", args.version_code, "--version-name", args.version_name,
     ])
 
     # 2. Java → class

@@ -93,6 +93,9 @@ public final class KeepAliveService extends Service {
         } catch (RuntimeException e) {
             // 停止/启动竞态等偶发失败：2 秒后重试一次，再失败就放弃
             handler.postDelayed(() -> {
+                if (promoted) {
+                    return; // 重试前 onStartCommand 已经成功过一次
+                }
                 try {
                     startForegroundNow();
                     promoted = true;

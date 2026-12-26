@@ -147,6 +147,10 @@ public class MainActivity extends Activity implements BlobBridge.Host {
         if (eventBridge != null) {
             eventBridge.stop();
         }
+        // 任务还在但 Activity 被单独销毁时（服务空转、WebView 已死），主动收掉保活
+        if (isFinishing()) {
+            KeepAliveService.stop(this);
+        }
         for (WebView popup : popups) {
             destroyQuietly(popup);
         }
@@ -223,9 +227,11 @@ public class MainActivity extends Activity implements BlobBridge.Host {
 
     /** 向受信页面注入下载桥与事件镜像；脚本自带幂等标记，onPageStarted/onPageFinished 双点注入无害。 */
     private void injectPageScripts(WebView view) {
-        // token 只注入主框架，跨域 iframe 读不到；桥只认最新 token
-        String token = blobBridge.newToken();
-        view.evaluateJavascript("window.__zcodeBridgeToken=" + BridgeJs.quote(token) + ";\n"
+        // 两个 token 都只注入主框架，跨域 iframe 读不到；桥只认最新 token
+        String blobToken = blobBridge.newToken();
+        String eventToken = eventBridge.newToken();
+        view.evaluateJavascript("window.__zcodeBridgeToken=" + BridgeJs.quote(blobToken) + ";\n"
+                + "window.__zcodeEventToken=" + BridgeJs.quote(eventToken) + ";\n"
                 + BridgeJs.BLOB_SAVER + "\n" + EventMirrorJs.MIRROR, null);
     }
 

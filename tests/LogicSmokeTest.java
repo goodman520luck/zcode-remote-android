@@ -69,35 +69,41 @@ public class LogicSmokeTest {
         parser.feed("{\"sessionId\":\"s1\",\"title\":\"修复登录\",\"phase\":\"running\",\"pendingInteractionSummary\":{\"permissionCount\":1,\"userInputCount\":0}}");
         checkSeq("parser approval appears", events, "PERMISSION_REQUEST:s1:修复登录");
         // 同状态重放（重连快照）不重报
+        int mark = events.size();
         parser.feed("{\"sessionId\":\"s1\",\"pendingInteractionSummary\":{\"permissionCount\":1,\"userInputCount\":0}}");
-        checkSeq("parser replay no dup", events, "PERMISSION_REQUEST:s1:修复登录");
+        checkNoNew("parser replay no dup", events, mark);
         // 批准后 1→0 撤回
         parser.feed("{\"sessionId\":\"s1\",\"pendingInteractionSummary\":{\"permissionCount\":0,\"userInputCount\":0}}");
         checkSeq("parser resolved on 1to0", events, "RESOLVED:s1:修复登录");
 
         // 显式事件帧 + interactionId 去重
         parser.feed("{\"event\":\"permission_request\",\"taskId\":\"t9\",\"interactionId\":\"i1\",\"title\":\"Bash\",\"description\":\"rm -rf build\"}");
+        checkSeq("parser explicit fires", events, "PERMISSION_REQUEST:t9:Bash");
+        mark = events.size();
         parser.feed("{\"event\":\"permission_request\",\"taskId\":\"t9\",\"interactionId\":\"i1\",\"title\":\"Bash\"}");
-        checkSeq("parser explicit dedup", events, "PERMISSION_REQUEST:t9:Bash");
+        checkNoNew("parser explicit dedup", events, mark);
         parser.feed("{\"event\":\"permission_resolved\",\"interactionId\":\"i1\"}");
         checkSeq("parser explicit resolved", events, "RESOLVED:t9:");
 
         // 显式完成帧：没见过 running 就不采信（挡历史快照）
+        mark = events.size();
         parser.feed("{\"event\":\"completed\",\"taskId\":\"tx\"}");
-        checkSeq("parser completed needs running", events, "RESOLVED:t9:");
+        checkNoNew("parser completed needs running", events, mark);
         // 差分：running → completedSuccess 恰好一次
         parser.feed("{\"sessionId\":\"s2\",\"phase\":\"running\"}");
         parser.feed("{\"sessionId\":\"s2\",\"phase\":\"completedSuccess\"}");
         checkSeq("parser completed once", events, "COMPLETED:s2:");
+        mark = events.size();
         parser.feed("{\"sessionId\":\"s2\",\"phase\":\"completedSuccess\"}");
-        checkSeq("parser completed no dup", events, "COMPLETED:s2:");
+        checkNoNew("parser completed no dup", events, mark);
         // 失败
         parser.feed("{\"sessionId\":\"s3\",\"phase\":\"running\"}");
         parser.feed("{\"sessionId\":\"s3\",\"phase\":\"error\"}");
         checkSeq("parser error", events, "ERROR:s3:");
         // 首见即终态 = 历史任务，不补发
+        mark = events.size();
         parser.feed("{\"sessionId\":\"s7\",\"phase\":\"completedSuccess\"}");
-        checkSeq("parser cold terminal ignored", events, "ERROR:s3:");
+        checkNoNew("parser cold terminal ignored", events, mark);
 
         // rpc-frame 信封：内层 base64 解出再解析
         String inner = "{\"sessionId\":\"s4\",\"pendingInteractionSummary\":{\"permissionCount\":2}}";
@@ -167,6 +173,12 @@ public class LogicSmokeTest {
     private static void checkSeq(String name, List<String> events, String expectedLast) {
         String last = events.isEmpty() ? "<none>" : events.get(events.size() - 1);
         check(name, last.equals(expectedLast), "last=" + last);
+    }
+
+    /** 断言从 mark 之后没有新增事件（比只看 last 更强：混入意外事件也能测出）。 */
+    private static void checkNoNew(String name, List<String> events, int mark) {
+        String extra = events.size() > mark ? "新增了 " + events.get(mark) : "没有新增";
+        check(name, events.size() == mark, extra);
     }
 
     private static void check(String name, boolean ok, String detail) {

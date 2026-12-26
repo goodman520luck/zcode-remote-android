@@ -22,7 +22,7 @@ final class EventMirrorJs {
             + "  var MAX_TEXT = 1048576;\n"
             + "  function forward(text) {\n"
             + "    try {\n"
-            + "      if (typeof text === 'string' && text.length > 0 && text.length <= MAX_TEXT) { bridge.onFrame(text); }\n"
+            + "      if (typeof text === 'string' && text.length > 0 && text.length <= MAX_TEXT) { bridge.onFrame(window.__zcodeEventToken, text); }\n"
             + "    } catch (e) {}\n"
             + "  }\n"
             + "  function WSWrapped(url, protocols) {\n"

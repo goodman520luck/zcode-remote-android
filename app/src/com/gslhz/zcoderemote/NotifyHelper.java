@@ -69,6 +69,11 @@ final class NotifyHelper implements EventParser.Listener {
     @Override
     public void onEvent(EventParser.Event event) {
         AppPreferences prefs = AppPreferences.get(context);
+        if (event.type == EventParser.Type.RESOLVED) {
+            // 撤回不受开关限制：开关关掉期间电脑端处理完的旧审批通知也要清掉
+            cancelPending(event.taskId);
+            return;
+        }
         if (!prefs.notificationsEnabled()) {
             return;
         }
@@ -89,9 +94,6 @@ final class NotifyHelper implements EventParser.Listener {
                     return;
                 }
                 break;
-            case RESOLVED:
-                cancelPending(event.taskId);
-                return;
             default:
                 return;
         }
@@ -156,10 +158,11 @@ final class NotifyHelper implements EventParser.Listener {
         manager.cancel(stableId(EventParser.Type.ELICITATION_REQUEST.name(), taskId));
     }
 
-    /** 设备 ^ 类型 ^ 任务，同一任务的审批通知始终落在同一个 ID 上。 */
+    /** 设备 ^ 类型 ^ 任务，同一任务的审批通知始终落在同一个 ID 上。
+     *  结果限定在 1000 以上的区间，避免撞上保活服务的固定通知 ID（100）。 */
     private int stableId(String type, String taskId) {
         int taskHash = taskId == null ? 0 : taskId.hashCode();
-        return (deviceKeyHash ^ type.hashCode() ^ taskHash) & 0x7FFFFFFF;
+        return 1000 + ((deviceKeyHash ^ type.hashCode() ^ taskHash) & 0x7FFFFF);
     }
 
     static boolean hasPermission(Context context) {
