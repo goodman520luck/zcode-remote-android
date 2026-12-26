@@ -138,6 +138,10 @@ build/                        中间产物，可随时删除
 **下载的文件在哪**
 `内部存储/下载/ZCode/`。Android 9 及以下放在 `Android/data/com.gslhz.zcoderemote/files/Download/`。
 
+## 许可证
+
+[MIT](LICENSE) © gslhzs520-blip。借鉴的第三方内容与许可信息见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
 ## 免责声明
 
 本项目是个人维护的第三方开源项目，与智谱（Zhipu AI / Z.ai）没有任何关联，也未获其背书。「ZCode」「Z.ai」等名称和商标归其各自所有者所有。本项目不包含任何官方代码，只是在应用内打开官方网页。官方页面的地址、协议和功能可能随时调整，届时本应用可能需要跟进修改。使用本项目产生的任何后果由使用者自行承担。
