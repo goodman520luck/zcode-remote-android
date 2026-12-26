@@ -37,6 +37,11 @@ final class LocalLogs {
     }
 
     static void write(Context context, String dirName, String content) {
+        writeFile(context, dirName, content);
+    }
+
+    /** 写入并返回落盘的文件（失败返回 null）。写完按上限清理旧文件。 */
+    static File writeFile(Context context, String dirName, String content) {
         try {
             String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
             File file = new File(dir(context, dirName), dirName + "-" + stamp + ".txt");
@@ -44,9 +49,27 @@ final class LocalLogs {
                 out.write(content.getBytes(StandardCharsets.UTF_8));
             }
             trim(dir(context, dirName));
+            return file;
         } catch (Exception ignored) {
-            // 留档失败不能影响主流程
+            return null; // 留档失败不能影响主流程
         }
+    }
+
+    /** 把已送达的留档挪进 uploaded/ 子目录（不再参与补发）。 */
+    static void moveToUploaded(File file) {
+        File dir = file.getParentFile();
+        if (dir == null || !file.exists()) {
+            return;
+        }
+        File uploaded = new File(dir, "uploaded");
+        if (!uploaded.exists()) {
+            uploaded.mkdirs();
+        }
+        File target = new File(uploaded, file.getName());
+        if (target.exists()) {
+            target.delete();
+        }
+        file.renameTo(target);
     }
 
     /** 按修改时间从新到旧。 */
@@ -55,7 +78,13 @@ final class LocalLogs {
     }
 
     static int count(Context context, String dirName) {
-        return listSorted(dir(context, dirName)).length;
+        int n = 0;
+        for (File file : listSorted(dir(context, dirName))) {
+            if (file.isFile()) {
+                n += 1;
+            }
+        }
+        return n;
     }
 
     static String read(File file) {

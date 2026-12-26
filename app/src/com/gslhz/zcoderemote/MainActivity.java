@@ -100,6 +100,8 @@ public class MainActivity extends Activity implements BlobBridge.Host {
             Toast.makeText(this, getString(R.string.crash_detected_toast, crashCount), Toast.LENGTH_LONG).show();
             prefs.setLastSeenCrashCount(crashCount);
         }
+        // 补发之前没送达电脑的反馈（静默）
+        FeedbackUploader.flushPending(this);
 
         if (!prefs.isOnboarded()) {
             // 首次启动：页面在后台先加载着，把“连接电脑”说明页摆到前面

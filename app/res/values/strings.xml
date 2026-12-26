@@ -80,10 +80,11 @@
     <string name="feedback_hint">描述你遇到的问题：怎么操作的、期望什么、实际发生了什么…</string>
     <string name="feedback_attach_env">附带环境信息（版本、机型、WebView、页面地址——已脱敏）</string>
     <string name="feedback_attach_crash">附带最近崩溃记录（共 %1$d 份）</string>
-    <string name="feedback_report_github">上报到 GitHub</string>
+    <string name="feedback_send_pc">发送到电脑</string>
     <string name="feedback_copy">复制内容</string>
-    <string name="feedback_submitted">已留档，正在打开 GitHub…</string>
+    <string name="feedback_sent_pc">已发送到电脑</string>
     <string name="feedback_copied">已留档并复制到剪贴板</string>
+    <string name="feedback_saved_offline">已留档；连上家里 Wi-Fi 后打开应用会自动补发</string>
     <string name="feedback_need_text">请先描述问题</string>
     <string name="feedback_button">反馈</string>
     <string name="crash_detected_toast">检测到 %1$d 条异常退出记录，点「反馈」可上报</string>

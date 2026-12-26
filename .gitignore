@@ -7,6 +7,7 @@ app/connect.local.properties
 # 构建产物与中间文件
 build/
 dist/
+received-feedback/
 *.apk
 *.idsig
 

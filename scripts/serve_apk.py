@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""把 dist/ 下的 APK 分享到局域网。
+"""把 dist/ 下的 APK 分享到局域网，并接收手机 App 发来的反馈。
 
-手机连上和电脑同一个 Wi-Fi，浏览器打开 http://<电脑IP>:8765 即可下载安装。
+手机连上和电脑同一个 Wi-Fi，浏览器打开 http://<电脑IP>:8765 即可下载安装；
+App 里的「反馈 → 发送到电脑」会 POST 到本服务的 /feedback，存到
+项目根目录的 received-feedback/ 下，随时可查。
 
 用法:
     python -I scripts/serve_apk.py [--port 8765]
 
 注意: 第一次运行时 Windows 防火墙可能弹窗，允许“专用网络”访问即可；
-     用完按 Ctrl+C 停掉，服务只对外提供 dist/ 里的 .apk 文件。
+     用完按 Ctrl+C 停掉，服务只对外提供 dist/ 里的 .apk 和接收反馈。
 """
 
 import argparse
@@ -117,6 +119,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_error(404, "Not found")
             return
         self.send_apk_headers(target)
+
+    def do_POST(self):
+        path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+        if path != "/feedback":
+            self.send_error(404, "Not found")
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0 or length > (1 << 20):
+            self.send_error(400, "Bad request")
+            return
+        body = self.rfile.read(length).decode("utf-8", "replace")
+        received_dir = ROOT / "received-feedback"
+        received_dir.mkdir(exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        target = received_dir / f"feedback-{stamp}.txt"
+        target.write_text(body, encoding="utf-8")
+        print(f"  收到反馈: {target.name}（{length} 字节）")
+        sys.stdout.flush()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", 2)
+        self.end_headers()
+        self.wfile.write(b"ok")
 
     def resolve_apk(self, path):
         """只允许 dist/ 目录里真实存在的 .apk，别的都当作不存在。"""

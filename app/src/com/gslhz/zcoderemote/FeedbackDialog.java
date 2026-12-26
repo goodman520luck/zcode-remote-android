@@ -5,8 +5,6 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.content.Intent;
-import android.net.Uri;
 import android.os.Build;
 import android.text.InputType;
 import android.view.Gravity;
@@ -17,8 +15,6 @@ import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import java.io.File;
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -27,14 +23,12 @@ import java.util.Locale;
  * 反馈对话框：任意页面就地提交。
  *
  * 内容自动附带环境信息与（可选）最近崩溃记录；页面地址里的 sid/mid/hash/t
- * 等设备凭据在离开手机前先脱敏。提交 = 本地留档 + 打开 GitHub Issues 预填页
- * （地址在 app/feedback.properties 里配置，未配置时退化为仅复制）。
+ * 等设备凭据在离开手机前先脱敏。提交 = 本地留档 + 局域网直传电脑上的接收服务
+ * （scripts/serve_apk.py，不需要登录任何账号）；「复制内容」兜底。
  */
 final class FeedbackDialog {
     private static final int MAX_PAYLOAD_CHARS = 4000;
     private static final int MAX_CRASH_CHARS = 2500;
-    private static final int MAX_URL_CHARS = 7500;
-    private static final int MAX_TITLE_CHARS = 60;
 
     private FeedbackDialog() {
     }
@@ -79,7 +73,7 @@ final class FeedbackDialog {
                 .setView(column)
                 .setNegativeButton(R.string.action_cancel, null)
                 .setNeutralButton(R.string.feedback_copy, null)
-                .setPositiveButton(R.string.feedback_report_github, null)
+                .setPositiveButton(R.string.feedback_send_pc, null)
                 .create();
         dialog.setOnShowListener(d -> {
             // 覆写按钮点击：输入为空时不关窗，给行内提示
@@ -92,20 +86,10 @@ final class FeedbackDialog {
                 boolean withCrash = crashBox != null && crashBox.isChecked();
                 String payload = buildPayload(activity, desc, pageUrl, envBox.isChecked(),
                         withCrash, withCrash ? firstCrash : null);
-                LocalLogs.write(activity, LocalLogs.DIR_FEEDBACK, payload);
-                String url = issueUrl(payload, desc);
-                boolean opened = false;
-                if (!url.isEmpty()) {
-                    try {
-                        activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                        opened = true;
-                    } catch (RuntimeException ignored) {
-                        // 没有浏览器等情况，走复制兜底
-                    }
-                }
-                copy(activity, payload);
-                Toast.makeText(activity, opened ? R.string.feedback_submitted : R.string.feedback_copied,
-                        Toast.LENGTH_LONG).show();
+                FeedbackUploader.submit(activity, payload, ok ->
+                        Toast.makeText(activity,
+                                ok ? R.string.feedback_sent_pc : R.string.feedback_saved_offline,
+                                Toast.LENGTH_LONG).show());
                 dialog.dismiss();
             });
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
@@ -158,34 +142,6 @@ final class FeedbackDialog {
             sb.append("\n…(截断)");
         }
         return sb.toString();
-    }
-
-    /** 拼出 GitHub「新建议题」的预填地址；标题取描述第一行，超长从尾部截。 */
-    private static String issueUrl(String payload, String desc) {
-        String base = FeedbackConfig.ISSUE_NEW_URL;
-        if (base == null || base.isEmpty()) {
-            return "";
-        }
-        String title = desc.split("\n", 2)[0];
-        if (title.length() > MAX_TITLE_CHARS) {
-            title = title.substring(0, MAX_TITLE_CHARS);
-        }
-        String body = payload;
-        while (true) {
-            String candidate = base + "?title=" + encode(title) + "&body=" + encode(body);
-            if (candidate.length() <= MAX_URL_CHARS || body.isEmpty()) {
-                return candidate;
-            }
-            body = body.substring(0, body.length() * 3 / 4);
-        }
-    }
-
-    private static String encode(String value) {
-        try {
-            return URLEncoder.encode(value, "UTF-8");
-        } catch (UnsupportedEncodingException e) {
-            return ""; // UTF-8 永远存在
-        }
     }
 
     private static void copy(Context context, String payload) {

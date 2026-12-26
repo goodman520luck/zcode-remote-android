@@ -161,17 +161,41 @@ def generate_feedback_config(gen_root: Path) -> None:
     package_dir = gen_root / "com" / "gslhz" / "zcoderemote"
     package_dir.mkdir(parents=True, exist_ok=True)
     issue_url = read_properties_value(APP / "feedback.properties", "issue_new_url")
+    upload_url = read_properties_value(APP / "feedback.properties", "upload_url")
     source = (
         "package com.gslhz.zcoderemote;\n\n"
         "/** 由 scripts/build.py 根据 app/feedback.properties 生成，不要手改。"
-        "仓库未建好时该地址打开会 404，建好后反馈入口即可用。 */\n"
+        "UPLOAD_URL 是局域网反馈接收服务（scripts/serve_apk.py）的地址；"
+        "ISSUE_NEW_URL 目前未使用，保留备用。 */\n"
         "final class FeedbackConfig {\n"
-        f"    static final String ISSUE_NEW_URL = {java_string(issue_url)};\n\n"
+        f"    static final String ISSUE_NEW_URL = {java_string(issue_url)};\n"
+        f"    static final String UPLOAD_URL = {java_string(upload_url)};\n\n"
         "    private FeedbackConfig() {\n"
         "    }\n"
         "}\n"
     )
     (package_dir / "FeedbackConfig.java").write_text(source, encoding="utf-8")
+
+
+def generate_network_security_config() -> None:
+    """只对家里电脑的 IP 放行局域网 HTTP 明文（反馈直传），其余流量仍强制 HTTPS。"""
+    host = read_properties_value(APP / "feedback.properties", "upload_host")
+    if not host:
+        host = "192.168.0.88"
+    xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<!-- 由 scripts/build.py 根据 app/feedback.properties 的 upload_host 生成，不要手改。\n"
+        "     电脑 IP 变了就改 properties 重新构建。 -->\n"
+        '<network-security-config>\n'
+        '    <base-config cleartextTrafficPermitted="false" />\n'
+        '    <domain-config cleartextTrafficPermitted="true">\n'
+        f'        <domain>{host}</domain>\n'
+        '    </domain-config>\n'
+        '</network-security-config>\n'
+    )
+    target = APP / "res" / "xml" / "network_security_config.xml"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(xml, encoding="utf-8")
 
 
 def ensure_keystore(keytool: Path) -> str:
@@ -208,8 +232,8 @@ def sha256_of(path: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="构建并签名 ZCode 远程 APK")
-    parser.add_argument("--version-name", default="1.1.1")
-    parser.add_argument("--version-code", default="10110")
+    parser.add_argument("--version-name", default="1.1.2")
+    parser.add_argument("--version-code", default="10120")
     parser.add_argument("--toolchain", default=str(DEFAULT_TOOLCHAIN))
     args = parser.parse_args()
 
@@ -225,10 +249,11 @@ def main() -> int:
     BUILD.mkdir(parents=True)
     DIST.mkdir(exist_ok=True)
 
-    # 0. 内置默认链接与反馈上报地址
+    # 0. 内置默认链接与反馈上报配置
     gen_src = BUILD / "gen-src"
     generate_default_link(gen_src)
     generate_feedback_config(gen_src)
+    generate_network_security_config()
 
     # 1. 资源：编译再链接，顺便生成 R.java
     run("aapt2 compile", [tools["aapt2"], "compile", "--dir", APP / "res", "-o", BUILD / "res.zip"])
