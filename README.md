@@ -140,7 +140,7 @@ build/                        中间产物，可随时删除
 
 ## 许可证
 
-[MIT](LICENSE) © gslhzs520-blip。借鉴的第三方内容与许可信息见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+[MIT](LICENSE) © goodman520luck。借鉴的第三方内容与许可信息见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
 ## 免责声明
 
