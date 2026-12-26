@@ -1,0 +1,15 @@
+# 签名证书与口令：丢了就无法覆盖升级，绝不能提交
+keystore/
+
+# 个人配置：包含自己电脑的设备 ID 和机器名
+app/connect.local.properties
+
+# 构建产物与中间文件
+build/
+dist/
+*.apk
+*.idsig
+
+# Python
+__pycache__/
+*.pyc

@@ -1,0 +1,13 @@
+# 文本文件在仓库里一律用 LF，检出时按各平台惯例处理
+* text=auto
+
+*.py text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jar binary
+*.apk binary
+*.p12 binary

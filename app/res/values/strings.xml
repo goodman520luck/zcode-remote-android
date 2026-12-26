@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ZCode 远程</string>
+
+    <!-- 长按图标快捷方式 -->
+    <string name="shortcut_open_short">打开</string>
+    <string name="shortcut_open_long">打开 ZCode 远程</string>
+    <string name="shortcut_settings_short">设置</string>
+    <string name="shortcut_settings_long">连接设置</string>
+
+    <!-- 连接失败页 -->
+    <string name="error_title">无法连接到 ZCode</string>
+    <string name="error_hint">请检查手机网络，并确认电脑上的 ZCode 正在运行、已开启远程控制。</string>
+    <string name="error_retry">重试</string>
+    <string name="error_open_settings">连接设置</string>
+
+    <!-- 设置页 -->
+    <string name="settings_title">连接设置</string>
+    <string name="settings_body">链接来自电脑端 ZCode 左下角手机图标里的「移动端远程控制」面板。修改后返回，应用会按新链接重新连接。</string>
+    <string name="onboarding_title">连接你的电脑</string>
+    <string name="onboarding_body">在电脑上打开 ZCode，点左下角的手机图标，在「移动端远程控制」面板里点「复制链接」，把链接粘贴到下面。手机需要登录和电脑相同的 ZCode 账号。\n\n没有链接也可以直接点「开始使用」，进入后在页面里选择电脑。</string>
+    <string name="connect_url_label">电脑连接链接</string>
+    <string name="connect_url_invalid">链接需要是 https:// 开头的完整地址，例如 https://zcode.z.ai/remote/v4?sid=…</string>
+    <string name="action_start">开始使用</string>
+    <string name="action_save">保存并连接</string>
+    <string name="action_reset">恢复默认链接</string>
+    <string name="action_open_browser">在浏览器中打开</string>
+    <string name="action_clear_data">清除登录数据</string>
+    <string name="clear_data_confirm_title">清除登录数据？</string>
+    <string name="clear_data_confirm_body">会删除 Cookie、缓存和网站数据，下次打开需要重新登录 ZCode 账号。</string>
+    <string name="action_confirm">清除</string>
+    <string name="action_cancel">取消</string>
+    <string name="saved_toast">已保存，返回后重新连接</string>
+    <string name="reset_toast">已恢复默认链接</string>
+    <string name="cleared_toast">登录数据已清除</string>
+    <string name="about_text">ZCode 远程 版本 %1$s\n\n本应用是非官方的第三方壳，只在应用内打开 ZCode 官方的网页远程控制页面（zcode.z.ai），不收集任何数据。远程控制的功能与限制以官方说明为准。</string>
+    <string name="about_docs">查看官方远控说明</string>
+    <string name="no_app_for_link">没有可以打开该链接的应用</string>
+    <string name="pick_file">选择文件</string>
+
+    <!-- 下载 -->
+    <string name="download_desc">ZCode 远程</string>
+    <string name="download_started">开始下载：%1$s</string>
+    <string name="download_saved">已保存到 %1$s</string>
+    <string name="download_failed">保存失败：%1$s</string>
+</resources>

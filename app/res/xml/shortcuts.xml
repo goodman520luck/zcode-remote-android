@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 长按桌面图标出现的快捷方式 -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="open"
+        android:shortcutLongLabel="@string/shortcut_open_long"
+        android:shortcutShortLabel="@string/shortcut_open_short">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.gslhz.zcoderemote.MainActivity"
+            android:targetPackage="com.gslhz.zcoderemote" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_settings"
+        android:shortcutId="settings"
+        android:shortcutLongLabel="@string/shortcut_settings_long"
+        android:shortcutShortLabel="@string/shortcut_settings_short">
+        <intent
+            android:action="com.gslhz.zcoderemote.OPEN_SETTINGS"
+            android:targetClass="com.gslhz.zcoderemote.SettingsActivity"
+            android:targetPackage="com.gslhz.zcoderemote" />
+    </shortcut>
+</shortcuts>
