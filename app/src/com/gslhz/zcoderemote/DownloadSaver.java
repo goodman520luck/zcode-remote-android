@@ -66,11 +66,20 @@ final class DownloadSaver {
         request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
         request.setAllowedOverMetered(true);
         request.setAllowedOverRoaming(true);
-        request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, SUB_DIR + "/" + fileName);
-
-        long id = manager.enqueue(request);
-        Toast.makeText(context, context.getString(R.string.download_started, fileName), Toast.LENGTH_SHORT).show();
-        return id;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, SUB_DIR + "/" + fileName);
+            } else {
+                // Android 8/9 写公共下载目录需要 WRITE_EXTERNAL_STORAGE（本应用没申请），放应用自己的外部目录
+                request.setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, SUB_DIR + "/" + fileName);
+            }
+            long id = manager.enqueue(request);
+            Toast.makeText(context, context.getString(R.string.download_started, fileName), Toast.LENGTH_SHORT).show();
+            return id;
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
+            Toast.makeText(context, context.getString(R.string.download_failed, fileName), Toast.LENGTH_LONG).show();
+            return -1;
+        }
     }
 
     /** 把一个输入流写成“下载/ZCode/<fileName>”，返回给用户看的位置描述。 */

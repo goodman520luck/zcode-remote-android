@@ -31,6 +31,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -51,16 +52,22 @@ public class MainActivity extends Activity implements BlobBridge.Host {
     /** 官方远控页和它的登录页所在的域；只有这些域的页面会被注入下载桥接脚本。 */
     private static final String[] TRUSTED_DOMAINS = {"z.ai", "bigmodel.cn"};
 
+    /** 允许交给系统浏览器或外部应用的协议；file:、content:、javascript: 等一律不放行。 */
+    private static final Set<String> EXTERNAL_SCHEMES = new HashSet<>(Arrays.asList(
+            "http", "https", "mailto", "tel", "sms", "smsto", "mms", "geo", "market"));
+
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Set<WebView> popups = new HashSet<>();
 
     private AppPreferences prefs;
     private FrameLayout root;
     private WebView webView;
+    private BlobBridge blobBridge;
     private View errorView;
     private TextView errorDetail;
     private boolean mainFrameFailed;
     private boolean homeLoaded;
+    private boolean resumed;
     private ValueCallback<Uri[]> pendingFileCallback;
 
     @Override
@@ -86,6 +93,7 @@ public class MainActivity extends Activity implements BlobBridge.Host {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         if (webView == null) {
             return;
         }
@@ -106,14 +114,18 @@ public class MainActivity extends Activity implements BlobBridge.Host {
 
     @Override
     protected void onPause() {
+        resumed = false;
         if (webView != null) {
             webView.onPause();
         }
+        // 尽快把 Cookie 落盘，进程被杀时不丢登录态
+        CookieManager.getInstance().flush();
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null);
         for (WebView popup : popups) {
             destroyQuietly(popup);
         }
@@ -132,7 +144,6 @@ public class MainActivity extends Activity implements BlobBridge.Host {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
         // 页面用 window.open 打开外链；开了多窗口才会走 onCreateWindow，由我们转交系统浏览器
         settings.setSupportMultipleWindows(true);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
@@ -156,7 +167,7 @@ public class MainActivity extends Activity implements BlobBridge.Host {
             }
             DownloadSaver.enqueue(this, url, userAgent, contentDisposition, mimeType);
         });
-        webView.addJavascriptInterface(new BlobBridge(this, this), "ZCodeNative");
+        webView.addJavascriptInterface(blobBridge = new BlobBridge(this, this), "ZCodeNative");
 
         // 垫在失败提示层下面
         root.addView(webView, 0, new FrameLayout.LayoutParams(
@@ -170,16 +181,20 @@ public class MainActivity extends Activity implements BlobBridge.Host {
         webView.loadUrl(prefs.getConnectUrl());
     }
 
-    /** 渲染进程没了之后旧 WebView 不能再用：销毁、重建、重新加载。 */
+    /** 渲染进程没了之后旧 WebView 不能再用：销毁、重建；何时重新加载由调用方决定。 */
     private void recreateWebView() {
         if (webView == null) {
             return;
+        }
+        // 挂起的文件选择回调属于旧 WebView，直接取消，避免回调用到已销毁的对象上
+        if (pendingFileCallback != null) {
+            pendingFileCallback.onReceiveValue(null);
+            pendingFileCallback = null;
         }
         root.removeView(webView);
         destroyQuietly(webView);
         webView = null;
         createWebView();
-        loadHome();
     }
 
     // ----- 连接失败提示层 -----
@@ -286,7 +301,9 @@ public class MainActivity extends Activity implements BlobBridge.Host {
             }
             hideError();
             if (isTrustedPage(url)) {
-                view.evaluateJavascript(BridgeJs.BLOB_SAVER, null);
+                // token 只注入主框架，跨域 iframe 读不到；桥只认最新 token
+                String token = blobBridge.newToken();
+                view.evaluateJavascript("window.__zcodeBridgeToken=" + BridgeJs.quote(token) + ";\n" + BridgeJs.BLOB_SAVER, null);
             }
         }
 
@@ -303,14 +320,24 @@ public class MainActivity extends Activity implements BlobBridge.Host {
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
             // 渲染进程崩溃或被系统回收后，这个 WebView 不能再用，只能销毁重建
             recreateWebView();
+            if (resumed) {
+                loadHome();
+            } else {
+                homeLoaded = false; // 在后台就不抢着加载，等回到前台（onResume 会补）
+            }
             return true;
         }
     }
 
     private void openExternal(Uri uri) {
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        if (!EXTERNAL_SCHEMES.contains(scheme)) {
+            return;
+        }
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (ActivityNotFoundException e) {
+        } catch (RuntimeException e) {
+            // ActivityNotFound / SecurityException 等：提示即可，不能崩
             Toast.makeText(this, R.string.no_app_for_link, Toast.LENGTH_SHORT).show();
         }
     }
@@ -421,6 +448,8 @@ public class MainActivity extends Activity implements BlobBridge.Host {
                 // blob 只在创建它的页面里有效，交回主页面下载
                 webView.evaluateJavascript(
                         "window.ZCodeSaveBlob && window.ZCodeSaveBlob(" + BridgeJs.quote(url) + ", '');", null);
+            } else if ("intent".equals(uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT))) {
+                openIntentFallback(uri);
             } else {
                 openExternal(uri);
             }

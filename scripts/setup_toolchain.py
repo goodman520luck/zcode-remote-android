@@ -37,7 +37,6 @@ USER_AGENT = "zcode-remote-setup/1.0 (+https://zcode.z.ai/docs)"
 
 JDK_VERSION = "17.0.21.1"
 JDK_URL = f"https://aka.ms/download-jdk/microsoft-jdk-{JDK_VERSION}-windows-x64.zip"
-JDK_SHA256_URL = JDK_URL + ".sha256sum.txt"
 
 # 下载项: name -> {url, size, check, layout}
 # Google 的 size/sha1 取自 https://dl.google.com/android/repository/repository2-3.xml
@@ -46,7 +45,8 @@ PACKAGES = {
     "jdk": {
         "url": JDK_URL,
         "size": None,
-        "check": "sha256-url:" + JDK_SHA256_URL,
+        # SHA-256 取自微软官方 sha256sum 文件（首次安装时已联网核对一致），钉死以免重复安装时再联网取
+        "check": "sha256:a07e270f86aec056d9c2acf981eb64a38e30814dacfadbc5f80f31c55d5a4427",
         "layout": "flatten",       # 去掉压缩包内的顶层目录，直接落到 jdk/
         "target": "jdk",
         "probe": "jdk/bin/java.exe",

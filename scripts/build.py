@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -84,7 +85,11 @@ def load_toolchain(toolchain_dir: Path) -> dict:
 def run(title: str, args, env=None, show: bool = False, keep: tuple = ()) -> str:
     command = [str(arg) for arg in args for arg in (arg if isinstance(arg, tuple) else (arg,))]
     log(f"==> {title}")
-    result = subprocess.run(command, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        result = subprocess.run(command, env=env, capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=1800)
+    except subprocess.TimeoutExpired as error:
+        raise SystemExit(f"{title} 超时（>1800s），已中止") from error
     output = (result.stdout or "") + (result.stderr or "")
     if result.returncode != 0:
         log(output)
@@ -177,6 +182,10 @@ def main() -> int:
     parser.add_argument("--version-code", default="10000")
     parser.add_argument("--toolchain", default=str(DEFAULT_TOOLCHAIN))
     args = parser.parse_args()
+
+    # 版本号直接进清单和输出文件名，只留安全字符
+    args.version_name = re.sub(r"[^0-9A-Za-z._-]", "", args.version_name) or "1.0.0"
+    args.version_code = re.sub(r"\D", "", args.version_code) or "10000"
 
     tools = load_toolchain(Path(args.toolchain))
     android_jar = tools["android_jar"]
