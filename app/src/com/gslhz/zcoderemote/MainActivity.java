@@ -5,13 +5,16 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
@@ -69,6 +72,7 @@ public class MainActivity extends Activity implements BlobBridge.Host {
     private String activeConnectUrl;
     private View errorView;
     private TextView errorDetail;
+    private View feedbackButton;
     private boolean mainFrameFailed;
     private boolean homeLoaded;
     private boolean resumed;
@@ -77,6 +81,7 @@ public class MainActivity extends Activity implements BlobBridge.Host {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        CrashReporter.install(this);
         prefs = AppPreferences.get(this);
         notifyHelper = new NotifyHelper(this);
 
@@ -86,6 +91,15 @@ public class MainActivity extends Activity implements BlobBridge.Host {
         root.addView(errorView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         createWebView();
+        feedbackButton = buildFeedbackButton();
+        root.addView(feedbackButton);
+
+        // 上次异常退出的记录有新增才提醒一次，不反复打扰
+        int crashCount = LocalLogs.count(this, LocalLogs.DIR_CRASH);
+        if (crashCount > 0 && crashCount != prefs.lastSeenCrashCount()) {
+            Toast.makeText(this, getString(R.string.crash_detected_toast, crashCount), Toast.LENGTH_LONG).show();
+            prefs.setLastSeenCrashCount(crashCount);
+        }
 
         if (!prefs.isOnboarded()) {
             // 首次启动：页面在后台先加载着，把“连接电脑”说明页摆到前面
@@ -100,6 +114,9 @@ public class MainActivity extends Activity implements BlobBridge.Host {
         super.onResume();
         resumed = true;
         notifyHelper.setAppForeground(true);
+        if (feedbackButton != null) {
+            feedbackButton.setVisibility(prefs.showFeedbackButton() ? View.VISIBLE : View.GONE);
+        }
         // 前台时顺手把保活服务校准到设置状态（开着则补启，关了则停掉）
         if (prefs.keepAliveEnabled()) {
             KeepAliveService.start(this);
@@ -323,6 +340,7 @@ public class MainActivity extends Activity implements BlobBridge.Host {
         @Override
         public void onPageStarted(WebView view, String url, Bitmap favicon) {
             mainFrameFailed = false;
+            CrashReporter.setLastPageUrl(url);
             // 尽早注入：页面自己的 WebSocket 可能马上建连。脚本幂等，重复注入无害
             if (isTrustedPage(url)) {
                 injectPageScripts(view);
@@ -618,6 +636,60 @@ public class MainActivity extends Activity implements BlobBridge.Host {
             }
         }
         return false;
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    /** 右下角可拖动的「反馈」小圆钮：任意页面就地提交反馈与崩溃记录。 */
+    private View buildFeedbackButton() {
+        final TextView button = new TextView(this);
+        button.setText(R.string.feedback_button);
+        button.setTextSize(11);
+        button.setTextColor(Color.WHITE);
+        button.setGravity(Gravity.CENTER);
+        button.setBackgroundResource(R.drawable.feedback_button_bg);
+        int size = dp(44);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(size, size);
+        params.gravity = Gravity.BOTTOM | Gravity.END;
+        params.rightMargin = dp(16);
+        params.bottomMargin = dp(140); // 避开底部输入条区域
+        button.setLayoutParams(params);
+
+        final int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
+        final float[] lastRaw = new float[2];
+        final boolean[] dragged = {false};
+        button.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    lastRaw[0] = event.getRawX();
+                    lastRaw[1] = event.getRawY();
+                    dragged[0] = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = event.getRawX() - lastRaw[0];
+                    float dy = event.getRawY() - lastRaw[1];
+                    if (dragged[0] || Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop) {
+                        dragged[0] = true;
+                        v.setX(clamp(v.getX() + dx, 0, Math.max(0, root.getWidth() - v.getWidth())));
+                        v.setY(clamp(v.getY() + dy, 0, Math.max(0, root.getHeight() - v.getHeight())));
+                    }
+                    lastRaw[0] = event.getRawX();
+                    lastRaw[1] = event.getRawY();
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                    if (!dragged[0]) {
+                        v.performClick();
+                    }
+                    return true;
+                default:
+                    return true;
+            }
+        });
+        button.setOnClickListener(v -> FeedbackDialog.show(MainActivity.this, CrashReporter.lastPageUrl()));
+        return button;
     }
 
     private int dp(float value) {

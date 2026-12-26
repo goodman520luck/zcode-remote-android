@@ -39,6 +39,7 @@ public class SettingsActivity extends Activity {
     private EditText urlInput;
     private TextView batteryStatus;
     private TextView permissionStatus;
+    private TextView logCounts;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -103,6 +104,15 @@ public class SettingsActivity extends Activity {
         batteryStatus.setOnClickListener(view -> requestBatteryWhitelist());
         column.addView(batteryStatus, gap(32));
 
+        column.addView(text(R.string.settings_section_feedback, 16, R.color.text_primary), gap(12));
+        column.addView(switchRow(getString(R.string.settings_feedback_toggle), getString(R.string.settings_feedback_toggle_summary),
+                prefs.showFeedbackButton(), checked -> prefs.setShowFeedbackButton(checked)), gap(4));
+        column.addView(button(R.string.settings_feedback_open, false, view -> FeedbackDialog.show(this, null)), gap(8));
+        logCounts = new TextView(this);
+        logCounts.setTextSize(13);
+        logCounts.setTextColor(getColor(R.color.text_secondary));
+        column.addView(logCounts, gap(32));
+
         column.addView(text(getString(R.string.about_text, versionName()), 13, R.color.text_secondary), gap(12));
         column.addView(button(R.string.about_docs, false, view -> openUrl(DOCS_URL)), gap(0));
 
@@ -118,6 +128,10 @@ public class SettingsActivity extends Activity {
         super.onResume();
         refreshBatteryRow();
         refreshPermissionRow();
+        if (logCounts != null) {
+            logCounts.setText(getString(R.string.settings_log_counts,
+                    LocalLogs.count(this, LocalLogs.DIR_CRASH), LocalLogs.count(this, LocalLogs.DIR_FEEDBACK)));
+        }
     }
 
     private void saveAndFinish() {

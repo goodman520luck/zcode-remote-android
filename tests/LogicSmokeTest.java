@@ -61,6 +61,14 @@ public class LogicSmokeTest {
         eq("useragent", "Mozilla/5.0 (Linux; Android 13; Pixel 7 Build/TQ3A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
                 userAgent.invoke(null, "Mozilla/5.0 (Linux; Android 13; Pixel 7 Build/TQ3A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 Mobile Safari/537.36"));
 
+        // ===== 反馈脱敏（v1.1.1）：设备凭据不允许离开手机 =====
+        eq("scrub sid mid", "https://zcode.z.ai/remote/v4?sid=<已脱敏>&mid=<已脱敏>&name=XIAOZOU&app_version=4.2.1",
+                EnvInfo.scrubUrl("https://zcode.z.ai/remote/v4?sid=d_AbC123&mid=dde17d90-1234&name=XIAOZOU&app_version=4.2.1"));
+        eq("scrub hash t", "https://x.example/remote/v3?sid=<已脱敏>&hash=<已脱敏>&t=<已脱敏>",
+                EnvInfo.scrubUrl("https://x.example/remote/v3?sid=abc&hash=AbCd%3D&t=1788059173414"));
+        eq("scrub keeps plain url", "https://zcode.z.ai/remote/v4", EnvInfo.scrubUrl("https://zcode.z.ai/remote/v4"));
+        eq("scrub null", "", EnvInfo.scrubUrl(null));
+
         // ===== 事件解析器（v1.1）：全状态迁移 =====
         List<String> events = new ArrayList<>();
         EventParser parser = new EventParser(event -> events.add(event.type.name() + ":" + event.taskId + ":" + event.title));

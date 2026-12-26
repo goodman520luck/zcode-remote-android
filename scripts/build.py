@@ -129,9 +129,22 @@ def read_connect_url() -> str:
     raise SystemExit(f"{source} 里没有 connect_url")
 
 
+def read_properties_value(path: Path, key: str, default: str = "") -> str:
+    if not path.exists():
+        return default
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, value = line.split("=", 1)
+        if name.strip() == key:
+            return value.strip()
+    return default
+
+
 def generate_default_link(gen_root: Path) -> None:
     package_dir = gen_root / "com" / "gslhz" / "zcoderemote"
-    package_dir.mkdir(parents=True)
+    package_dir.mkdir(parents=True, exist_ok=True)
     source = (
         "package com.gslhz.zcoderemote;\n\n"
         "/** 由 scripts/build.py 根据 app/connect.properties 生成，不要手改。 */\n"
@@ -142,6 +155,23 @@ def generate_default_link(gen_root: Path) -> None:
         "}\n"
     )
     (package_dir / "DefaultLink.java").write_text(source, encoding="utf-8")
+
+
+def generate_feedback_config(gen_root: Path) -> None:
+    package_dir = gen_root / "com" / "gslhz" / "zcoderemote"
+    package_dir.mkdir(parents=True, exist_ok=True)
+    issue_url = read_properties_value(APP / "feedback.properties", "issue_new_url")
+    source = (
+        "package com.gslhz.zcoderemote;\n\n"
+        "/** 由 scripts/build.py 根据 app/feedback.properties 生成，不要手改。"
+        "仓库未建好时该地址打开会 404，建好后反馈入口即可用。 */\n"
+        "final class FeedbackConfig {\n"
+        f"    static final String ISSUE_NEW_URL = {java_string(issue_url)};\n\n"
+        "    private FeedbackConfig() {\n"
+        "    }\n"
+        "}\n"
+    )
+    (package_dir / "FeedbackConfig.java").write_text(source, encoding="utf-8")
 
 
 def ensure_keystore(keytool: Path) -> str:
@@ -178,8 +208,8 @@ def sha256_of(path: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="构建并签名 ZCode 远程 APK")
-    parser.add_argument("--version-name", default="1.1.0")
-    parser.add_argument("--version-code", default="10100")
+    parser.add_argument("--version-name", default="1.1.1")
+    parser.add_argument("--version-code", default="10110")
     parser.add_argument("--toolchain", default=str(DEFAULT_TOOLCHAIN))
     args = parser.parse_args()
 
@@ -195,9 +225,10 @@ def main() -> int:
     BUILD.mkdir(parents=True)
     DIST.mkdir(exist_ok=True)
 
-    # 0. 内置默认链接
+    # 0. 内置默认链接与反馈上报地址
     gen_src = BUILD / "gen-src"
     generate_default_link(gen_src)
+    generate_feedback_config(gen_src)
 
     # 1. 资源：编译再链接，顺便生成 R.java
     run("aapt2 compile", [tools["aapt2"], "compile", "--dir", APP / "res", "-o", BUILD / "res.zip"])

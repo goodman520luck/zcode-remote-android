@@ -69,4 +69,22 @@
     <string name="notify_title_generic">ZCode 任务</string>
     <string name="keepalive_notification_title">ZCode 远程后台运行中</string>
     <string name="keepalive_notification_text">保持连接，及时接收审批与任务通知</string>
+
+    <!-- 反馈与崩溃（v1.1.1） -->
+    <string name="settings_section_feedback">反馈</string>
+    <string name="settings_feedback_toggle">页面反馈按钮</string>
+    <string name="settings_feedback_toggle_summary">任意页面右下角的小圆钮，可拖动，点开就地提交反馈</string>
+    <string name="settings_feedback_open">提交反馈 / 上报崩溃</string>
+    <string name="settings_log_counts">本地记录：崩溃 %1$d 份、反馈 %2$d 份。点「提交反馈」时自动附带并上报到 GitHub Issues。</string>
+    <string name="feedback_dialog_title">问题反馈</string>
+    <string name="feedback_hint">描述你遇到的问题：怎么操作的、期望什么、实际发生了什么…</string>
+    <string name="feedback_attach_env">附带环境信息（版本、机型、WebView、页面地址——已脱敏）</string>
+    <string name="feedback_attach_crash">附带最近崩溃记录（共 %1$d 份）</string>
+    <string name="feedback_report_github">上报到 GitHub</string>
+    <string name="feedback_copy">复制内容</string>
+    <string name="feedback_submitted">已留档，正在打开 GitHub…</string>
+    <string name="feedback_copied">已留档并复制到剪贴板</string>
+    <string name="feedback_need_text">请先描述问题</string>
+    <string name="feedback_button">反馈</string>
+    <string name="crash_detected_toast">检测到 %1$d 条异常退出记录，点「反馈」可上报</string>
 </resources>

@@ -19,6 +19,8 @@ final class AppPreferences {
     private static final String KEY_NOTIFY_FAILED = "notify_failed";
     private static final String KEY_KEEP_ALIVE_ENABLED = "keep_alive_enabled";
     private static final String KEY_PERMISSION_ASKED = "notification_permission_asked";
+    private static final String KEY_SHOW_FEEDBACK_BUTTON = "show_feedback_button";
+    private static final String KEY_LAST_SEEN_CRASHES = "last_seen_crash_count";
 
     private static final Pattern SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:");
 
@@ -133,6 +135,26 @@ final class AppPreferences {
 
     void setNotificationPermissionAsked() {
         prefs.edit().putBoolean(KEY_PERMISSION_ASKED, true).apply();
+    }
+
+    // ----- 反馈与崩溃（v1.1.1） -----
+
+    /** 页面右下角的反馈小圆钮，默认开。 */
+    boolean showFeedbackButton() {
+        return prefs.getBoolean(KEY_SHOW_FEEDBACK_BUTTON, true);
+    }
+
+    void setShowFeedbackButton(boolean enabled) {
+        prefs.edit().putBoolean(KEY_SHOW_FEEDBACK_BUTTON, enabled).apply();
+    }
+
+    /** 已提醒过的崩溃记录数：新增才提示，避免每次启动都打扰。 */
+    int lastSeenCrashCount() {
+        return prefs.getInt(KEY_LAST_SEEN_CRASHES, 0);
+    }
+
+    void setLastSeenCrashCount(int count) {
+        prefs.edit().putInt(KEY_LAST_SEEN_CRASHES, count).apply();
     }
 
     /**
