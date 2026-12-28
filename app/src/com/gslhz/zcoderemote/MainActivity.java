@@ -2,6 +2,7 @@ package com.gslhz.zcoderemote;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -11,6 +12,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -18,6 +20,8 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
 import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
@@ -28,6 +32,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -251,7 +256,7 @@ public class MainActivity extends Activity implements BlobBridge.Host {
         String eventToken = eventBridge.newToken();
         view.evaluateJavascript("window.__zcodeBridgeToken=" + BridgeJs.quote(blobToken) + ";\n"
                 + "window.__zcodeEventToken=" + BridgeJs.quote(eventToken) + ";\n"
-                + BridgeJs.BLOB_SAVER + "\n" + EventMirrorJs.MIRROR, null);
+                + BridgeJs.BLOB_SAVER + "\n" + EventMirrorJs.MIRROR + "\n" + LinkHookJs.LINK_HOOK, null);
     }
 
     /** 渲染进程没了之后旧 WebView 不能再用：销毁、重建；何时重新加载由调用方决定。 */
@@ -491,6 +496,62 @@ public class MainActivity extends Activity implements BlobBridge.Host {
         public void onPermissionRequest(PermissionRequest request) {
             request.deny(); // 远控页目前不申请摄像头/麦克风；需要时再按来源放开
         }
+
+        // ----- JS 弹窗：WebView 默认不展示 confirm/alert（一律返回取消），
+        // 页面里"点链接先 confirm 确认"的流程会因此静默失败，必须原生接管 -----
+
+        @Override
+        public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
+            showJsDialog(url, message, null, false, result);
+            return true;
+        }
+
+        @Override
+        public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
+            showJsDialog(url, message, null, true, result);
+            return true;
+        }
+
+        @Override
+        public boolean onJsPrompt(WebView view, String url, String message, String defaultValue,
+                                  JsPromptResult result) {
+            showJsPromptDialog(url, message, defaultValue, result);
+            return true;
+        }
+
+        private void showJsDialog(String url, String message, String defaultValue,
+                                  boolean withCancel, JsResult result) {
+            AlertDialog.Builder builder = new AlertDialog.Builder(MainActivity.this)
+                    .setTitle(hostOf(url))
+                    .setMessage(message)
+                    .setPositiveButton(R.string.action_confirm, (d, w) -> result.confirm())
+                    .setOnCancelListener(d -> result.cancel());
+            if (withCancel) {
+                builder.setNegativeButton(R.string.action_cancel, (d, w) -> result.cancel());
+            }
+            builder.show();
+        }
+
+        private void showJsPromptDialog(String url, String message, String defaultValue, JsPromptResult result) {
+            EditText input = new EditText(MainActivity.this);
+            input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+            if (defaultValue != null) {
+                input.setText(defaultValue);
+            }
+            new AlertDialog.Builder(MainActivity.this)
+                    .setTitle(hostOf(url))
+                    .setMessage(message)
+                    .setView(input)
+                    .setPositiveButton(R.string.action_confirm, (d, w) -> result.confirm(input.getText().toString()))
+                    .setNegativeButton(R.string.action_cancel, (d, w) -> result.cancel())
+                    .setOnCancelListener(d -> result.cancel())
+                    .show();
+        }
+
+        private String hostOf(String url) {
+            Uri uri = Uri.parse(url == null ? "" : url);
+            return uri.getHost() != null ? uri.getHost() : "ZCode";
+        }
     }
 
     /** 接住 window.open 产生的地址：外部链接交给系统浏览器，blob 下载交回主页面处理。 */
@@ -520,14 +581,11 @@ public class MainActivity extends Activity implements BlobBridge.Host {
                 return false;
             }
             handled = true;
-            if (url.startsWith("blob:") || url.startsWith("data:")) {
-                // blob 只在创建它的页面里有效，交回主页面下载
-                webView.evaluateJavascript(
-                        "window.ZCodeSaveBlob && window.ZCodeSaveBlob(" + BridgeJs.quote(url) + ", '');", null);
-            } else if ("intent".equals(uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT))) {
+            if ("intent".equals(uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT))) {
                 openIntentFallback(uri);
             } else {
-                openExternal(uri);
+                // 统一路由：blob 交回主页面下载、http(s) 进应用内浏览器、其余交系统
+                openLink(url);
             }
             releasePopup(popup);
             return true;
@@ -611,6 +669,30 @@ public class MainActivity extends Activity implements BlobBridge.Host {
     @Override
     public void onBlobFailed(String fileName) {
         Toast.makeText(this, getString(R.string.download_failed, fileName), Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    public void onOpenWindow(String url) {
+        openLink(url);
+    }
+
+    /** 页面请求打开新窗口时的统一路由：网页链接进应用内浏览器，blob 交给下载桥，其余交系统。 */
+    private void openLink(String url) {
+        if (url == null || url.isEmpty() || webView == null) {
+            return;
+        }
+        if (url.startsWith("blob:") || url.startsWith("data:")) {
+            webView.evaluateJavascript(
+                    "window.ZCodeSaveBlob && window.ZCodeSaveBlob(" + BridgeJs.quote(url) + ", '');", null);
+            return;
+        }
+        Uri uri = Uri.parse(url);
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        if ("https".equals(scheme) || "http".equals(scheme)) {
+            LinkViewerActivity.start(this, url);
+        } else {
+            openExternal(uri);
+        }
     }
 
     // ----- 工具 -----

@@ -232,8 +232,8 @@ def sha256_of(path: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="构建并签名 ZCode 远程 APK")
-    parser.add_argument("--version-name", default="1.1.2")
-    parser.add_argument("--version-code", default="10120")
+    parser.add_argument("--version-name", default="1.1.3")
+    parser.add_argument("--version-code", default="10130")
     parser.add_argument("--toolchain", default=str(DEFAULT_TOOLCHAIN))
     args = parser.parse_args()
 

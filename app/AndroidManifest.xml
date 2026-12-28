@@ -51,6 +51,12 @@
             android:label="@string/settings_title"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- 应用内浏览器：页面新窗口打开的外链在这里展示 -->
+        <activity
+            android:name=".LinkViewerActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- 后台保活：让 WebView 在后台继续收审批/完成事件（specialUse 见 KeepAliveService 注释） -->
         <service
             android:name=".KeepAliveService"

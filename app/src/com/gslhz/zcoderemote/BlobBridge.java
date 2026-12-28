@@ -29,6 +29,9 @@ final class BlobBridge {
         void onBlobSaved(String fileName, String location);
 
         void onBlobFailed(String fileName);
+
+        /** 页面请求打开新窗口（外链）。 */
+        void onOpenWindow(String url);
     }
 
     private static final int MAX_CONCURRENT = 2;
@@ -169,5 +172,14 @@ final class BlobBridge {
             // 丢弃中的会话，关闭失败无所谓
         }
         session.temp.delete();
+    }
+
+    /** 页面通过 LinkHookJs 请求打开新窗口；token 校验同下载桥。 */
+    @JavascriptInterface
+    public synchronized void onOpenWindow(String token, String url) {
+        if (bridgeToken == null || !bridgeToken.equals(token) || url == null || url.isEmpty()) {
+            return;
+        }
+        main.post(() -> host.onOpenWindow(url));
     }
 }
